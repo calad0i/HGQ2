@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from math import prod
 
 from keras import ops
-from keras.src import backend
+from keras.backend import epsilon
 
 from ..config.layer import global_config
 from ..quantizer import QuantizerConfig
@@ -44,7 +44,7 @@ class QSoftmax(QLayerBaseSingleInput):
         self.input_scaler = input_scaler
 
         def _inv(x):
-            return 1.0 / (x + backend.epsilon())
+            return 1.0 / (x + epsilon())
 
         def _exp(x):
             if self.stable:

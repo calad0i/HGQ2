@@ -1,8 +1,8 @@
 from collections.abc import Callable
 
 from keras import ops
+from keras.backend import standardize_dtype
 from keras.layers import Activation
-from keras.src import backend
 
 from ..quantizer import QuantizerConfig
 from .core.base import QLayerBaseSingleInput
@@ -10,7 +10,7 @@ from .core.base import QLayerBaseSingleInput
 
 def _large_negative_number(dtype):
     """Return a Large negative number based on dtype."""
-    if backend.standardize_dtype(dtype) == 'float16':
+    if standardize_dtype(dtype) == 'float16':
         return -3e4
     return -1e9
 
