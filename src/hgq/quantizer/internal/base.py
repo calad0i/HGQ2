@@ -1,5 +1,7 @@
 from collections.abc import Sequence
+from math import prod
 
+import keras
 import numpy as np
 from keras import ops
 from keras.backend import epsilon, standardize_dtype
@@ -180,7 +182,9 @@ class DefaultBitwidthMapper(BitwidthMapperBase):
         return tuple(weight_shape)
 
     def bw_to_x(self, bw, x_shape):
-        return ops.broadcast_to(bw, x_shape)
+        if all(isinstance(s, int) for s in x_shape) and prod(bw.shape) >= prod(x_shape):
+            return ops.broadcast_to(bw, x_shape)
+        return keras.remat(lambda bw: ops.broadcast_to(bw, x_shape))(bw)
 
     def x_to_bw_absmax(self, x):
         return ops.max(ops.abs(x), axis=self.homogeneous_axis, keepdims=True)
