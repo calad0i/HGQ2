@@ -91,6 +91,10 @@ class LayerTestBase:
     def round_mode(self, request) -> str:
         return request.param
 
+    @pytest.fixture(params=['auto', 'eager'] if keras.backend.backend() == 'torch' else ['auto'])
+    def jit_compile(self, request):
+        return request.param
+
     @pytest.fixture
     def ctx_scope(self, use_parallel_io: bool, q_type: str, overflow_mode: str, round_mode: str):
         heterogeneous_axis, homogeneous_axis = (None, (0,)) if use_parallel_io else ((), None)
@@ -303,7 +307,7 @@ class LayerTestBase:
             """
             raise AssertionError(msg)
 
-    def test_training(self, model: keras.Model, input_data, overflow_mode: str, *args, **kwargs):
+    def test_training(self, model: keras.Model, input_data, overflow_mode: str, jit_compile, *args, **kwargs):
         """Test basic training step"""
 
         if isinstance(input_data, Sequence):
@@ -320,7 +324,7 @@ class LayerTestBase:
         data_len = len(input_data[0]) if isinstance(input_data, Sequence) else len(input_data)
         shape = (data_len, *model.output.shape[1:])  # type: ignore
         labels = ops.array(np.random.rand(*shape), dtype='float32')
-        model.compile(optimizer=opt, loss=loss)  # type: ignore
+        model.compile(optimizer=opt, loss=loss, jit_compile=jit_compile)  # type: ignore
         model.train_on_batch(input_data, labels)
 
         trained_weights = [*model.trainable_variables]

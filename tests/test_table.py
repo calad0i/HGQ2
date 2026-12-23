@@ -156,7 +156,7 @@ class TestConvT2D(TableTestBase):
     def layer_kwargs(self, ch_out, conv_params, batch_norm):
         return {'filters': ch_out, 'batch_norm': batch_norm, **conv_params}
 
-    def test_training(self, model: keras.Model, input_data: np.ndarray, ch_out: int):
+    def test_training(self, model: keras.Model, input_data: np.ndarray, jit_compile, ch_out: int):
         if keras.backend.backend() == 'torch' and ch_out == 1:
             pytest.skip('Torch runtime error for unknown reason when ch_out is 1.')
-        return super().test_training(model, input_data, 'SAT')
+        return super().test_training(model, input_data, 'SAT', jit_compile)

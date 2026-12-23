@@ -38,6 +38,7 @@ optional-dependencies.test = [
   "pytest-sugar",
   "pytest-xdist>=3.3",
 ]
+optional-dependencies.torch = [ "torch>=2.12" ]
 urls.repository = "https://github.com/calad0i/HGQ2"
 
 entry-points."alkaid_keras".hgq = "hgq._alkaid_keras_plugin:register"
