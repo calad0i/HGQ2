@@ -91,7 +91,15 @@ class LayerTestBase:
     def round_mode(self, request) -> str:
         return request.param
 
-    @pytest.fixture(params=['auto', 'eager'] if keras.backend.backend() == 'torch' else ['auto'])
+    @pytest.fixture(
+        params=[
+            False,
+            pytest.param('auto', marks=pytest.mark.gpu, id='inductor'),
+            pytest.param('eager', marks=pytest.mark.gpu, id='dynamo'),
+        ]
+        if keras.backend.backend() == 'torch'
+        else ['auto']
+    )
     def jit_compile(self, request):
         return request.param
 

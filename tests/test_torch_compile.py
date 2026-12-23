@@ -169,6 +169,7 @@ print(trainer.make_train_function is original, keras.Sequential().jit_compile)
             assert cudagraph_marks == 0
 
 
+@pytest.mark.gpu
 @skip_non_torch
 @pytest.mark.parametrize(
     ('kind', 'q_type', 'overflow_mode', 'enable_ebops'),
@@ -246,6 +247,7 @@ def test_quantizer_compile_parity_and_no_recompile(monkeypatch, kind: str, q_typ
         np.testing.assert_allclose(ops.convert_to_numpy(v_jit), ops.convert_to_numpy(v_ref), rtol=1e-5, atol=1e-6)
 
 
+@pytest.mark.gpu
 @skip_non_torch
 def test_cuda_inductor_adam_quantizer_updates():
     import torch
@@ -292,6 +294,7 @@ def _layer_cases():
     ]
 
 
+@pytest.mark.gpu
 @skip_non_torch
 @pytest.mark.parametrize(('name', 'kind', 'x_shape', 'factory'), _layer_cases(), ids=[c[0] for c in _layer_cases()])
 def test_minimal_layers_dynamo(name: str, kind: str, x_shape: tuple[int, ...], factory):

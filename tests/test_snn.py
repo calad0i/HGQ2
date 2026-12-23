@@ -34,12 +34,12 @@ class SNNTestBase(LayerTestBase):
             'return_sequences': return_sequences,
         }
 
-    def test_training(self, model: keras.Model, input_data, overflow_mode: str, *args, **kwargs):
+    def test_training(self, model: keras.Model, input_data, overflow_mode: str, jit_compile):
         input_data = ops.convert_to_tensor(input_data, dtype=model.dtype)
         model(input_data, training=True)
         labels = ops.ones(ops.shape(model(input_data)), dtype='float32')
 
-        model.compile(optimizer=keras.optimizers.SGD(), loss=keras.losses.MeanSquaredError())
+        model.compile(optimizer=keras.optimizers.SGD(), loss=keras.losses.MeanSquaredError(), jit_compile=jit_compile)
         loss = model.train_on_batch(input_data, labels)
 
         assert np.isfinite(loss)

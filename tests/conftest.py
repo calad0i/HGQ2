@@ -104,11 +104,16 @@ def pytest_sessionfinish(session, exitstatus):
 
 
 def pytest_addoption(parser):
+    parser.addoption('--gpu', action='store_true', help='run only tests marked gpu')
     parser.addoption('--skip-slow', action='store_true', default=False, help='skip slow tests')
 
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'slow: mark test as slow to run')
+    config.addinivalue_line('markers', 'gpu: requires a GPU')
+    selection = 'gpu' if config.getoption('--gpu') else 'not gpu'
+    expr = config.option.markexpr
+    config.option.markexpr = f'({expr}) and {selection}' if expr else selection
 
 
 def pytest_collection_modifyitems(config, items):
