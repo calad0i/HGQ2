@@ -88,8 +88,7 @@ class BetaPID(BaseBetaPID):
     min_beta : float, default 0.0
         The minimum beta value to set. If the computed beta is below this value, it will be clamped to this minimum.
     damp_beta_on_target : float, default 0.0
-        A damping factor applied to the beta value when the target EBOPs is reached: beta *= (1 - damp_beta_on_target).
-        This can help mitigating beta overshooting.
+        When EBOPs reach the target, multiply beta by ``1 - damp_beta_on_target`` to reduce overshoot.
     """
 
     def __init__(

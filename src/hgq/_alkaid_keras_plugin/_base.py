@@ -14,7 +14,7 @@ from hgq.quantizer.internal import FixedPointQuantizerBase
 
 def mirror_quantizer(q: Quantizer, v: FVArray) -> FVArray:
     if q.scaler is not None:
-        v = v * (1.0 / q.scaler)
+        v = v * np.float32(1.0 / q.scaler)
     qi: FixedPointQuantizerBase = q.quantizer
     kk, ki, kf = qi.kif
     shape = (1,) * max(1, len(kk.shape) - v.ndim) + tuple(v.shape)
@@ -24,9 +24,9 @@ def mirror_quantizer(q: Quantizer, v: FVArray) -> FVArray:
     k, i, f = (to_np_arr(x).astype(np.int8).reshape(v.shape) for x in (kk, ki, kf))
     rq = quantize(v, k, i, f, overflow_mode=qi.overflow_mode, round_mode=qi.round_mode)
     if q.scaler is not None:
-        rq = rq * q.scaler
+        rq = rq * np.float32(q.scaler)
     if q.affine:
-        rq = rq * q.affine[0] + q.affine[1]
+        rq = rq * np.float32(q.affine[0]) + np.float32(q.affine[1])
     return rq
 
 

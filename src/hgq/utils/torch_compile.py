@@ -35,6 +35,22 @@ def _plain_containers(model):
             layer._reduction_axes = tuple(layer._reduction_axes)  # type: ignore
 
 
+def _patch_optimizer(optimizer):
+    parallel = getattr(optimizer, '_parallel_update_step', None)
+    if parallel is None or '_parallel_update_step' in vars(optimizer):
+        return
+    import torch
+
+    def update(grads, variables, learning_rate):
+        # Inductor can fuse dependent quantizer gradients into parallel Triton
+        # foreach blocks. Use Keras' per-variable updates to avoid a data race.
+        if torch.compiler.is_compiling() and variables[0].value.is_cuda:
+            return keras.optimizers.Optimizer._backend_update_step(optimizer, grads, variables, learning_rate)
+        return parallel(grads, variables, learning_rate)
+
+    optimizer._parallel_update_step = update
+
+
 def _wrap(make_function, attr: str):
     @functools.wraps(make_function)
     def wrapper(self, force=False):
@@ -62,8 +78,10 @@ def _wrap(make_function, attr: str):
             make_function(self, force)
         finally:
             self._jit_compile = jit_compile
-        _compiled = torch.compile(getattr(self, attr), backend=backend, mode=mode)
+        fn = getattr(self, attr)
         model, train = self, attr == 'train_function'
+        if train and backend == 'inductor':
+            _patch_optimizer(self.optimizer)
         TorchTrainer = keras.Model.__bases__[0]
         if (
             train
@@ -72,7 +90,20 @@ def _wrap(make_function, attr: str):
             and 'autograd' in TorchTrainer.train_step.__code__.co_names
             and hasattr(torch._dynamo.config, 'trace_autograd_ops')
         ):
+            layers = model._flatten_layers()
+
+            def train_step(data):
+                logs = fn(data)
+                # autograd.grad consumed these graphs. Keep the last loss values for callbacks.
+                for layer in layers:
+                    if layer._losses:
+                        layer._losses[:] = [loss.detach() for loss in layer._losses]
+                return logs
+
+            _compiled = torch.compile(train_step, backend=backend, mode=mode)
             _compiled = torch._dynamo.config.patch(trace_autograd_ops=True)(_compiled)
+        else:
+            _compiled = torch.compile(fn, backend=backend, mode=mode)
 
         def step(data):
             # Make all grads null so no different .grad in each step triggering recompilation
@@ -83,8 +114,15 @@ def _wrap(make_function, attr: str):
                 torch.compiler.cudagraph_mark_step_begin()
             return _compiled(data)
 
-        compiled = step
-        setattr(self, attr, compiled)
+        def run_batches(data):
+            # Keep Keras' callback cadence, but don't unroll multiple optimizer
+            # updates into one Inductor graph. Each batch reuses the same step.
+            logs = {}
+            for batch in data:
+                logs = step([batch])
+            return logs
+
+        setattr(self, attr, run_batches if attr != 'predict_function' and model.steps_per_execution > 1 else step)
 
     return wrapper
 
@@ -102,7 +140,8 @@ def patch_torch_trainer():
         get_backend(x)
     if os.getenv('HGQ_SILENCE_TORCH_COMPILE_WARNING') != '1':
         warnings.warn(
-            'HGQ hooks the Keras Torch trainer and TorchDynamo. Set HGQ_DISABLE_TORCH_COMPILE=1 to disable. See <DOCS_URL>.',
+            'HGQ hooks the Keras Torch trainer and TorchDynamo. Set HGQ_DISABLE_TORCH_COMPILE=1 to disable. '
+            'See https://calad0i.github.io/HGQ2/torch.html',
             stacklevel=2,
         )
     # Torch normally resolves "auto" to False before the step functions are built.
