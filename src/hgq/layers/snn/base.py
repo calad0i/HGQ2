@@ -320,7 +320,6 @@ class QSimpleSNNCell(QLayerBaseSingleInput, SpikingNeuralCell):
         if self.enable_sq:
             self._sq = Quantizer(sq_conf or QuantizerConfig(place='datalane'), name=f'{self.name}_sq')
         self.standalone = standalone
-        self._ebops_sequence_length = 1
 
     @property
     def enable_sq(self):
@@ -382,16 +381,6 @@ class QSimpleSNNCell(QLayerBaseSingleInput, SpikingNeuralCell):
     def _quantize_state(self, state, training):
         return self.sq(state, training=training) if self.enable_sq else state
 
-    def _accumulator_bits(self, shape):
-        if self.enable_sq:
-            return self.sq.bits_(shape)
-        if self.enable_iq:
-            bits = self.iq.bits_(shape)
-        else:
-            bits = ops.ones(shape, dtype=self.dtype)
-        extra = int(np.ceil(np.log2(max(self._ebops_sequence_length, 1))))
-        return bits + extra
-
     def _graded_spikes_factor_bits(self, shape):
         return ops.broadcast_to(self.graded_spikes_factor_q.bits_(self.graded_spikes_factor.shape), shape)
 
@@ -418,10 +407,10 @@ class QSimpleSNNCell(QLayerBaseSingleInput, SpikingNeuralCell):
         return output, [new_state] if isinstance(states, (list, tuple)) else new_state
 
     def _compute_ebops(self, shape):
+        mem_bits = self.sq.bits_(shape)
         if not self.enable_iq:
             return ops.cast(0, self.dtype)
         input_bits = self.iq.bits_(shape)
-        mem_bits = self._accumulator_bits(shape)
         return self._add_ebops(mem_bits, input_bits) + self._fire_reset_ebops(shape, mem_bits)  # type: ignore
 
     def get_config(self):
@@ -529,10 +518,10 @@ class QLIFCell(QSimpleSNNCell):
         return output, [new_state] if isinstance(states, (list, tuple)) else new_state
 
     def _compute_ebops(self, shape):
+        mem_bits = self.sq.bits_(shape)
         if not self.enable_iq:
             return ops.cast(0, self.dtype)
         input_bits = self.iq.bits_(shape)
-        mem_bits = self._accumulator_bits(shape)
         beta_bits = ops.broadcast_to(self.beta_q.bits_(self.lif_beta.shape), shape)
         ebops = ops.sum(mem_bits * beta_bits)
         ebops = ebops + self._add_ebops(mem_bits, input_bits)  # type: ignore
@@ -555,7 +544,6 @@ class _QSNN(QRNN):
         seq_len = sequences_shape[1]
         if seq_len is None:
             raise ValueError(f'{self.__class__.__name__} requires a fixed sequence length.')
-        self.cell._ebops_sequence_length = int(seq_len)
         super().build(sequences_shape, initial_state_shape)
 
     def _compute_ebops(self, shape):
