@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 import warnings
 
 import keras
@@ -43,11 +46,30 @@ def test_patch_noop_on_non_torch(monkeypatch):
 @skip_non_torch
 class TestTorchCompileDispatch:
     @staticmethod
-    def _tiny_model(jit_compile):
+    def _tiny_model(jit_compile=None, **kwargs):
         with QuantizerConfigScope(default_q_type='dummy'):
             model = keras.Sequential([keras.Input((4,)), QDense(2, enable_ebops=False)])
-        model.compile(optimizer=keras.optimizers.SGD(1e-2), loss='mse', jit_compile=jit_compile)
+        if jit_compile is not None:
+            kwargs['jit_compile'] = jit_compile
+        model.compile(optimizer=keras.optimizers.SGD(1e-2), loss='mse', **kwargs)
         return model
+
+    @pytest.mark.parametrize(('disable', 'silent'), [('0', '0'), ('1', '0'), ('0', '1')])
+    def test_import_options(self, disable, silent):
+        env = dict(os.environ, HGQ_DISABLE_TORCH_COMPILE=disable, HGQ_SILENCE_TORCH_COMPILE_WARNING=silent)
+        script = """
+import keras
+trainer = keras.Model.__bases__[0]
+original = trainer.make_train_function
+import hgq
+print(trainer.make_train_function is original, keras.Sequential().jit_compile)
+"""
+        result = subprocess.run([sys.executable, '-Walways', '-c', script], env=env, capture_output=True, text=True, check=True)
+        assert result.stdout.strip() == ('True False' if disable == '1' else 'False True')
+        assert result.stderr.count('HGQ hooks the Keras Torch trainer and TorchDynamo') == int(disable == silent == '0')
+
+    def test_run_eagerly(self):
+        assert self._tiny_model(run_eagerly=True).jit_compile is False
 
     @pytest.mark.parametrize(
         ('kind', 'jit_compile', 'torch_ver', 'exc', 'match'),
@@ -76,6 +98,8 @@ class TestTorchCompileDispatch:
             ('train', 'eager'),
             ('test', 'aot_eager'),
             ('predict', 'auto'),
+            ('train', True),
+            ('test', None),  # omitted jit_compile
             ('train', False),
         ],
     )
@@ -104,15 +128,15 @@ class TestTorchCompileDispatch:
         make_fn = getattr(model, f'make_{kind}_function')
         make_fn()
         fn1 = getattr(model, f'{kind}_function')
-        assert model.jit_compile == (False if jit_compile == 'auto' else jit_compile)
+        assert model.jit_compile == (True if jit_compile in (None, 'auto') else jit_compile)
         make_fn(force=False)
         assert getattr(model, f'{kind}_function') is fn1
 
         _run_kind(model, kind, x, y)
 
-        wrapped = isinstance(jit_compile, str) and jit_compile != 'auto'
-        if wrapped:
-            expected = ('inductor', jit_compile) if jit_compile in MODES else (jit_compile, None)
+        if jit_compile is not False:
+            mode = 'default' if jit_compile in (None, True, 'auto') else jit_compile
+            expected = ('inductor', mode) if mode in MODES else (mode, None)
             assert compile_calls == [expected]
             assert cudagraph_marks == (1 if jit_compile == 'reduce-overhead' else 0)
             make_fn(force=True)

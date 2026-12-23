@@ -74,6 +74,19 @@ A minimal example is shown below:
       ])
 ```
 
+### Torch compilation
+
+On the Torch backend, importing `hgq` hooks the Keras trainer for all models in the process.
+With Torch 2.12 or newer, `model.compile()`, `jit_compile="auto"` and `jit_compile=True`
+use TorchInductor in its default mode for training, evaluation and prediction.
+The first call can take longer while Torch compiles the step.
+
+Use `model.compile(jit_compile=False)` to skip compilation for one model.
+For process-wide settings, set these environment variables before importing `hgq`.
+
+- `HGQ_DISABLE_TORCH_COMPILE=1` leaves the native Keras trainer unchanged and skips the warning.
+- `HGQ_SILENCE_TORCH_COMPILE_WARNING=1` keeps the hook enable, silences the warning.
+
 ## Citation
 
 If you use HGQ2 in your research, please consider citing the following paper:

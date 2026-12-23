@@ -1,5 +1,7 @@
 import copy
 import functools
+import os
+import warnings
 
 import keras
 
@@ -8,8 +10,6 @@ MODES = ('default', 'reduce-overhead', 'max-autotune', 'max-autotune-no-cudagrap
 
 @functools.cache
 def _patch_keras():
-    import warnings
-
     import torch
     from keras.layers import Layer
 
@@ -39,14 +39,16 @@ def _wrap(make_function, attr: str):
     @functools.wraps(make_function)
     def wrapper(self, force=False):
         jit_compile = self.jit_compile
-        if not isinstance(jit_compile, str) or jit_compile == 'auto' or (getattr(self, attr) is not None and not force):
+        if (getattr(self, attr) is not None and not force) or not self._use_torch_compile():
             return make_function(self, force)
         import torch
 
         if torch.__version__ < '2.12':
             # Dynamo before 2.12 drops all regularization losses
             raise RuntimeError(f'jit_compile={jit_compile!r} requires torch>=2.12, got {torch.__version__}')
-        if jit_compile in MODES:
+        if jit_compile is True or jit_compile == 'auto':
+            backend, mode = 'inductor', 'default'
+        elif jit_compile in MODES:
             backend, mode = 'inductor', jit_compile
         elif jit_compile in (torch._dynamo.list_backends(exclude_tags=())):
             backend, mode = jit_compile, None
@@ -89,7 +91,8 @@ def _wrap(make_function, attr: str):
 
 @functools.cache
 def patch_torch_trainer():
-    if keras.backend.backend() != 'torch':
+    """Enable HGQ's torch.compile integration for all Keras Torch models."""
+    if keras.backend.backend() != 'torch' or os.getenv('HGQ_DISABLE_TORCH_COMPILE') == '1':
         return
     import torch
     from quantizers._backends import get_backend
@@ -97,6 +100,13 @@ def patch_torch_trainer():
     TorchTrainer = keras.Model.__bases__[0]
     for x in (torch.zeros(0), torch.nn.Parameter(torch.zeros(0))):
         get_backend(x)
+    if os.getenv('HGQ_SILENCE_TORCH_COMPILE_WARNING') != '1':
+        warnings.warn(
+            'HGQ hooks the Keras Torch trainer and TorchDynamo. Set HGQ_DISABLE_TORCH_COMPILE=1 to disable. See <DOCS_URL>.',
+            stacklevel=2,
+        )
+    # Torch normally resolves "auto" to False before the step functions are built.
+    TorchTrainer._resolve_auto_jit_compile = lambda self: True
     for kind in ('train', 'test', 'predict'):
         name = f'make_{kind}_function'
         setattr(TorchTrainer, name, _wrap(getattr(TorchTrainer, name), f'{kind}_function'))
