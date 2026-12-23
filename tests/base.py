@@ -94,8 +94,8 @@ class LayerTestBase:
     @pytest.fixture(
         params=[
             False,
-            pytest.param('auto', marks=pytest.mark.gpu, id='inductor'),
-            pytest.param('eager', marks=pytest.mark.gpu, id='dynamo'),
+            pytest.param('auto', marks=pytest.mark.gpu(sample_by='jit_compile'), id='inductor'),
+            pytest.param('eager', marks=pytest.mark.gpu(sample_by='jit_compile'), id='dynamo'),
         ]
         if keras.backend.backend() == 'torch'
         else ['auto']

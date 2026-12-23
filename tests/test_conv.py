@@ -10,7 +10,7 @@ from .base import LayerTestBase
 class TestConv1D(LayerTestBase):
     layer_cls = QConv1D
 
-    @pytest.fixture(params=[1, 4])
+    @pytest.fixture(params=[4, 1])
     def ch_out(self, request):
         return request.param
 
@@ -61,7 +61,7 @@ class TestConv1D(LayerTestBase):
 class TestConv2D(LayerTestBase):
     layer_cls = QConv2D
 
-    @pytest.fixture(params=[1, 4])
+    @pytest.fixture(params=[4, 1])
     def ch_out(self, request):
         return request.param
 

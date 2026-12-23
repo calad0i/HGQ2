@@ -55,6 +55,15 @@ def configure_backend():
             raise ValueError(f'Unknown backend: {backend}')
 
 
+@pytest.fixture(autouse=True)
+def _reset_torch_compiler(request):
+    # Independent models share train_step's code object and Dynamo recompile budget.
+    if keras.backend.backend() == 'torch' and request.node.get_closest_marker('gpu'):
+        import torch
+
+        torch.compiler.reset()
+
+
 _last_jax_cache_clear = 0.0
 
 
@@ -116,7 +125,25 @@ def pytest_configure(config):
     config.option.markexpr = f'({expr}) and {selection}' if expr else selection
 
 
+@pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config, items):
+    if config.getoption('--gpu'):
+        # Keep the first selected configuration per test and marked fixture value.
+        seen = set()
+        keep, deselected = [], []
+        for item in items:
+            marker = item.get_closest_marker('gpu')
+            sample_by = marker.kwargs.get('sample_by') if marker else None
+            if sample_by:
+                key = (item.parent, item.function, item.callspec.params[sample_by])
+                if key in seen:
+                    deselected.append(item)
+                    continue
+                seen.add(key)
+            keep.append(item)
+        items[:] = keep
+        config.hook.pytest_deselected(items=deselected)
+
     if config.getoption('--skip-slow'):
         # --runslow given in cli: do not skip slow tests
         skip_slow = pytest.mark.skip(reason='need --runslow option to run')
