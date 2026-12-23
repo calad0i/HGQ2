@@ -168,7 +168,7 @@ class QBatchNormalization(QLayerBaseSingleInput, BatchNormalization):
         if self.enable_iq:
             inputs = self.iq(inputs, training=training)
 
-        if training:
+        if bool(training) and training != 'tracing' and self.trainable:
             scale, offset = self._scaler_and_offset_train(inputs, mask)
         else:
             scale, offset = self._scaler_and_offset()

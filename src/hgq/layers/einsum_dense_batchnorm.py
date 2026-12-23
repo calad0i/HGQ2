@@ -182,7 +182,7 @@ class QEinsumDenseBatchnorm(QEinsumDense):  # type: ignore
         if self.enable_iq:
             inputs = self.iq(inputs, training=training)
 
-        if training and self.trainable:
+        if bool(training) and training != 'tracing' and self.trainable:
             x = ops.einsum(self.equation, inputs, self.kernel)
             mean, var = ops.moments(
                 x,

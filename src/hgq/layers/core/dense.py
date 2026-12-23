@@ -204,7 +204,7 @@ class QBatchNormDense(QDense):
         if self.enable_iq:
             inputs = self.iq(inputs, training=training)
 
-        if training and self.trainable:
+        if bool(training) and training != 'tracing' and self.trainable:
             mean, var = ops.moments(inputs, self.reduction_axis, keepdims=False, synchronized=self.synchronized)  # type: ignore
             self.moving_mean.assign(
                 self.moving_mean * self.momentum + mean * (1.0 - self.momentum),  # type: ignore
@@ -212,9 +212,6 @@ class QBatchNormDense(QDense):
             self.moving_variance.assign(
                 self.moving_variance * self.momentum + var * (1.0 - self.momentum),  # type: ignore
             )
-            # _var, _mean = ops.cast(var, self.moving_variance.dtype), ops.cast(mean, self.moving_mean.dtype)
-            # var = ops.stop_gradient(_var - var) + var
-            # mean = ops.stop_gradient(_mean - mean) + mean
         else:
             var, mean = self.moving_variance, self.moving_mean
 
