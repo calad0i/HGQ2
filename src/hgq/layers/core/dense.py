@@ -60,9 +60,11 @@ class QDense(QLayerBaseSingleInput, Dense):
     def call(self, inputs, training=None):
         if self.enable_iq:
             inputs = self.iq(inputs, training=training)
-        x = ops.matmul(inputs, self.qkernel)
+        qkernel = self.kq(self._kernel, training=training)
+        x = ops.matmul(inputs, qkernel)
         if self.bias is not None:
-            x = ops.add(x, self.qbias)
+            assert self.bq is not None
+            x = ops.add(x, self.bq(self.bias, training=training))
         if self.activation is not None:
             x = self.activation(x)
         return x
@@ -186,16 +188,16 @@ class QBatchNormDense(QDense):
             autocast=False,
         )
 
-    def get_fused_qkernel_and_qbias(self, mean, var):
+    def get_fused_qkernel_and_qbias(self, mean, var, training=None):
         assert self.bias is not None
         assert self.bq is not None
         bn_gamma = self.bn_gamma if self.scale else 1
         scaler = bn_gamma / ops.sqrt(var + self.epsilon)  # type: ignore
         kernel = ops.cast(self.kernel, self.kernel.dtype)  # type: ignore
-        fused_qkernel = self.kq(scaler[:, None] * kernel)  # type: ignore
+        fused_qkernel = self.kq(scaler[:, None] * kernel, training=training)  # type: ignore
 
         offset = -ops.dot(mean * scaler, kernel)  # type: ignore
-        fused_qbias = self.bq(self.bias + offset)
+        fused_qbias = self.bq(self.bias + offset, training=training)
 
         return fused_qkernel, fused_qbias
 
@@ -214,7 +216,7 @@ class QBatchNormDense(QDense):
         else:
             var, mean = self.moving_variance, self.moving_mean
 
-        qkernel, qbias = self.get_fused_qkernel_and_qbias(mean, var)
+        qkernel, qbias = self.get_fused_qkernel_and_qbias(mean, var, training=training)
         x = ops.matmul(inputs, qkernel)
         x = ops.add(x, qbias)
         if self.activation is not None:
