@@ -69,7 +69,7 @@ class QLinformerAttention(QMultiHeadAttention):
                 enable_iq=self.enable_iq,
                 enable_oq=self.enable_oq,
             )
-        return QEinsumDense(equation, output_shape, bias_axes=None, **self._get_common_kwargs_for_sublayer())
+        return QEinsumDense(equation, output_shape, bias_axes=None, name=name, **self._get_common_kwargs_for_sublayer())
 
     def build(self, query_shape, value_shape=None, key_shape=None):
         value_shape = value_shape or query_shape
@@ -157,14 +157,8 @@ class QLinformerAttention(QMultiHeadAttention):
     def ebops(self):
         if self._ebops is None:
             return ops.cast(0, 'uint32')
-        ebops = sum(
-            (  # type: ignore
-                self._lin_k_proj.ebops,
-                self._lin_v_proj.ebops,
-                ops.convert_to_tensor(self._ebops),  # type: ignore
-            )
-        )
-        return ebops  # type: ignore
+        lin_ebops = self._lin_k_proj.ebops if self.share_kv_proj else (self._lin_k_proj.ebops + self._lin_v_proj.ebops)
+        return super().ebops + lin_ebops  # type: ignore
 
     def _compute_ebops(self, query_shape, value_shape=None, key_shape=None):
         return super()._compute_ebops(query_shape, self._value_shape_proj, key_shape=self._key_shape_proj)
