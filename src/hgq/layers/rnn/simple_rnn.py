@@ -387,6 +387,41 @@ class QRNN(RNN, metaclass=QLayerMeta):
     def ebops_factor(self):
         return self.cell.ebops_factor
 
+    def inner_loop(self, sequences, initial_state, mask, training=False):
+        if keras.backend.backend() != 'torch' or self.unroll:
+            return super().inner_loop(sequences, initial_state, mask, training=training)
+
+        # Keras Torch's rolled loop traces list(output) across the batch and
+        # breaks the graph on a tensor loop counter. Iterate over time only.
+        import torch
+
+        steps = sequences.shape[1]
+        if not steps:
+            raise ValueError('Expected at least one timestep.')
+        (state,) = initial_state
+        if self.stateful:
+            state = state.clone()  # Keras updates the stored state in place after the loop.
+        if mask is not None:
+            mask = mask.bool()
+            if mask.ndim == 2:
+                mask = mask.unsqueeze(-1)
+
+        outputs = []
+        previous = None
+        for t in range(steps - 1, -1, -1) if self.go_backwards else range(steps):
+            output, (next_state,) = self.cell(sequences[:, t], (state,), training=training)
+            if mask is not None:
+                if previous is None or self.zero_output_for_mask:
+                    previous = torch.zeros_like(output)
+                output = torch.where(mask[:, t], output, previous)
+                next_state = torch.where(mask[:, t], next_state, state)
+                previous = output
+            state = next_state
+            if self.return_sequences:
+                outputs.append(output)
+
+        return output, torch.stack(outputs, dim=1) if self.return_sequences else output[:, None], [state]
+
     def call(
         self,
         sequences,

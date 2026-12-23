@@ -290,7 +290,7 @@ def _layer_cases():
         ('qeinsum_dense_bn', 'train', (2, 2, 3), lambda: QEinsumDenseBatchnorm('bij,jk->bik', (2, 2), bias_axes='k')),
         ('qsoftmax', 'test', (2, 3), lambda: QSoftmax(axis=-1)),
         ('qsum', 'predict', (2, 3), lambda: QSum(axes=-1, keepdims=False)),
-        ('qsimplernn', 'train', (2, 1, 2), lambda: QSimpleRNN(2, paq_conf=QuantizerConfig('dummy'), unroll=True)),
+        ('qsimplernn', 'train', (8, 3, 2), lambda: QSimpleRNN(2, paq_conf=QuantizerConfig('dummy'), unroll=False)),
     ]
 
 
@@ -318,7 +318,8 @@ def test_minimal_layers_dynamo(name: str, kind: str, x_shape: tuple[int, ...], f
     _sync_weights(m_ref, m_jit)
     y = rng.uniform(-0.5, 0.5, (x_shape[0], *m_ref.output_shape[1:])).astype('float32')
 
-    out_jit = _run_kind(m_jit, kind, x, y)
+    with torch._dynamo.error_on_graph_break(True):
+        out_jit = _run_kind(m_jit, kind, x, y)
     out_ref = _run_kind(m_ref, kind, x, y)
     np.testing.assert_allclose(out_jit, out_ref, rtol=1e-5, atol=1e-6)
     if isinstance(layers_built[1], QBatchNormalization):
