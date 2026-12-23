@@ -89,6 +89,10 @@ class TestEinsumDense(LayerTestBase):
 class TestEinsumDenseBatchnorm(TestEinsumDense):
     layer_cls = QEinsumDenseBatchnorm
 
+    @pytest.fixture(params=[True, False])
+    def layer_kwargs(self, equation, output_shape, bias_axes, request):
+        return dict(equation=equation, output_shape=output_shape, bias_axes=bias_axes, scale=request.param, epsilon=0.02)
+
     @pytest.fixture()
     def bias_axes(self, equation: str, request):
         if equation == 'Bij,ijk->Bik':

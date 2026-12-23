@@ -29,11 +29,15 @@ class ATan:
         alpha = ops.cast(self.alpha, dtype)
         pi = ops.cast(np.pi, dtype)
         hard = ops.cast(inputs > 0, dtype)
-        soft = ops.arctan(pi / 2.0 * alpha * inputs) / pi + 0.5
+        soft = ops.arctan(pi / 2.0 * alpha * inputs) / pi + 0.5  # type: ignore
         return ops.stop_gradient(hard - soft) + soft
 
     def get_config(self):
         return {'alpha': self.alpha}
+
+    @classmethod
+    def from_config(cls, config):
+        return cls(**config)
 
 
 def atan(alpha: float = 2.0):

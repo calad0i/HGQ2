@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 from keras import ops
 
-from hgq.layers.snn import QLIF, QSimpleSNN
+from hgq.layers.snn import QLIF, ATan, QSimpleSNN
 
 from .base import LayerTestBase
 
@@ -28,6 +28,7 @@ class SNNTestBase(LayerTestBase):
     def layer_kwargs(self, return_sequences):
         return {
             'units': 3,
+            'spike_grad': ATan(alpha=3.5),
             'threshold': [0.75, 1.0, 1.25],
             'learn_graded_spikes_factor': True,
             'return_sequences': return_sequences,

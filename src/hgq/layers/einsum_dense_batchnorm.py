@@ -205,3 +205,25 @@ class QEinsumDenseBatchnorm(QEinsumDense):  # type: ignore
         if self.activation is not None:
             x = self.activation(x)
         return x
+
+    def get_config(self):
+        config = super().get_config()
+        config.update(
+            {
+                'normalize_axes': self.normalize_axes,
+                'momentum': self.momentum,
+                'epsilon': self.epsilon,
+                'center': self.center,
+                'scale': self.scale,
+                'synchronized': self.synchronized,
+                'beta_initializer': self.beta_initializer,
+                'gamma_initializer': self.gamma_initializer,
+                'moving_mean_initializer': self.moving_mean_initializer,
+                'moving_variance_initializer': self.moving_variance_initializer,
+                'beta_regularizer': self.beta_regularizer,
+                'gamma_regularizer': self.gamma_regularizer,
+                'beta_constraint': self.beta_constraint,
+                'gamma_constraint': self.gamma_constraint,
+            }
+        )
+        return config
