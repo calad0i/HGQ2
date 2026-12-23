@@ -14,7 +14,7 @@ class QInitializer(Initializer):
     def __call__(self, shape, dtype=None):
         x = self.initializer(shape, dtype)
 
-        # max_x = ops.max(ops.abs(x))
+        # max_x = ops.amax(ops.abs(x))
         std_x = ops.std(x)
         delta = ops.mean(self.quantizer.epsilon_(ops.shape(x)))
 
@@ -22,7 +22,7 @@ class QInitializer(Initializer):
         # we want to make sure we have enough values.
         if delta > std_x and hasattr(self.initializer, 'scale'):  # type: ignore
             q = self.quantizer(x)
-            max_q = ops.max(ops.abs(q))
+            max_q = ops.amax(ops.abs(q))
             scale = 1.0
             if max_q == 0.0:
                 xx = ops.mean(x * x)
