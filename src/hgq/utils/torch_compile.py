@@ -12,6 +12,10 @@ MODES = ('default', 'reduce-overhead', 'max-autotune', 'max-autotune-no-cudagrap
 def _patch_keras():
     import torch
     from keras.layers import Layer
+    from quantizers._torch_ops import Surrogate
+
+    # Let AOTAutograd trace Surrogate.backward. Dynamo inlining loses the backward tags and splits the region required by remat.
+    torch.compiler.allow_in_graph(Surrogate)
 
     clear_losses = Layer._clear_losses
 
