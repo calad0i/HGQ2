@@ -190,15 +190,12 @@ class QBatchNormDense(QDense):
     def get_fused_qkernel_and_qbias(self, mean, var):
         assert self.bias is not None
         assert self.bq is not None
-        if self.scale:
-            bn_gamma = self.bn_gamma
-        else:
-            bn_gamma = 1
+        bn_gamma = self.bn_gamma if self.scale else 1
         scaler = bn_gamma / ops.sqrt(var + self.epsilon)  # type: ignore
         kernel = ops.cast(self.kernel, self.kernel.dtype)  # type: ignore
         fused_qkernel = self.kq(scaler[:, None] * kernel)  # type: ignore
 
-        offset = -ops.dot(mean, kernel)  # type: ignore
+        offset = -ops.dot(mean * scaler, kernel)  # type: ignore
         fused_qbias = self.bq(self.bias + offset)
 
         return fused_qkernel, fused_qbias

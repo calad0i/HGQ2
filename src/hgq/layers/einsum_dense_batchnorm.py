@@ -1,7 +1,6 @@
 import numpy as np
 from keras import ops
 from keras.src import constraints, initializers, regularizers
-from keras.src.backend.config import epsilon
 from keras.src.layers.core.einsum_dense import _analyze_einsum_string
 
 from ..quantizer.config import QuantizerConfig
@@ -158,11 +157,8 @@ class QEinsumDenseBatchnorm(QEinsumDense):  # type: ignore
     def get_fused_qkernel_and_qbias(self, training, mean, var):
         assert self.bias is not None
         assert self.bq is not None
-        if self.scale:
-            bn_gamma = self.bn_gamma
-        else:
-            bn_gamma = 1
-        scaler = bn_gamma / ops.sqrt(var + epsilon())  # type: ignore
+        bn_gamma = self.bn_gamma if self.scale else 1
+        scaler = bn_gamma / ops.sqrt(var + self.epsilon)  # type: ignore
         kernel = self.kernel
         fused_kernel = ops.einsum(self.fused_kernel_equation, kernel, scaler)
         fused_qkernel = self.kq(fused_kernel, training=training)

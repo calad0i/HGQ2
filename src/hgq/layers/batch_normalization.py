@@ -109,7 +109,7 @@ class QBatchNormalization(QLayerBaseSingleInput, BatchNormalization):
         if self.center:
             bn_beta = ops.cast(self.bn_beta, self.dtype)
         else:
-            bn_beta = 1
+            bn_beta = 0
 
         scale = bn_gamma / ops.sqrt(variance + self.epsilon)  # type: ignore
         offset = bn_beta - mean * scale  # type: ignore
@@ -141,7 +141,7 @@ class QBatchNormalization(QLayerBaseSingleInput, BatchNormalization):
         if self.center:
             bn_beta = ops.cast(self.bn_beta, ops.dtype(qinputs))
         else:
-            bn_beta = 1
+            bn_beta = 0
 
         scale = bn_gamma / ops.sqrt(variance + self.epsilon)  # type: ignore
         offset = bn_beta - mean * scale  # type: ignore
