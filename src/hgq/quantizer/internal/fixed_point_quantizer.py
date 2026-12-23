@@ -62,7 +62,7 @@ class FixedPointQuantizerBase(TrainableQuantizerBase):
             self._seed_gen = keras.random.SeedGenerator(self._seed)
             self._stochastic = True
             self._round_mode = self.round_mode[2:]
-        self.stateless_quantizer = FixedPointQuantizer(self.round_mode, self.overflow_mode)
+        self.stateless_quantizer = FixedPointQuantizer(self.round_mode, self.overflow_mode, self._null_xgrad_on_zero_width)
         if self.overflow_mode == 'WRAP':
             init = Constant(self._i_decay_speed0) if not isinstance(self._i_decay_speed0, Initializer) else self._i_decay_speed0
             self._i_decay_speed = self.add_weight(name='i_decay_speed', shape=(), initializer=init, trainable=False)
@@ -181,6 +181,9 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
         Regularizer for the number of integer bits.
     i_decay_speed : numbers
         Speed of decay for the integer bits in WRAP mode, per step. If set to negative, enable tracing of maximum number even not in training mode.
+    null_xgrad_on_zero_width : bool
+        If True, the input gradient is 0 where there are no bits (k + i + f <= 0); the output there is 0 either way. No effect
+        on trainable WRAP quantizers in training, which only round.
     """
 
     def __init__(
@@ -196,6 +199,7 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
         ir: Regularizer | None = None,
         i_decay_speed: numbers = float('inf'),
         is_weight: bool = False,
+        null_xgrad_on_zero_width: bool = False,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -214,6 +218,7 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
         self.b_regularizer = br
         self.i_regularizer = ir
         self._is_weight = is_weight
+        self._null_xgrad_on_zero_width = null_xgrad_on_zero_width
 
         self.validate_config()
 
@@ -342,6 +347,9 @@ class FixedPointQuantizerKIF(FixedPointQuantizerBase):
         Regularizer for the number of fractional bits.
     i_decay_speed : numbers
         Speed of decay for the integer bits in WRAP mode, per step. If set to negative, enable tracing of maximum number even not in training mode.
+    null_xgrad_on_zero_width : bool
+        If True, the input gradient is 0 where there are no bits (k + i + f <= 0); the output there is 0 either way. No effect
+        on trainable WRAP quantizers in training, which only round.
     """
 
     def __init__(
@@ -357,6 +365,7 @@ class FixedPointQuantizerKIF(FixedPointQuantizerBase):
         fr: Regularizer | None = None,
         i_decay_speed: numbers = float('inf'),
         is_weight: bool = False,
+        null_xgrad_on_zero_width: bool = False,
         **kwargs,
     ):
         super().__init__(**kwargs)
@@ -375,6 +384,7 @@ class FixedPointQuantizerKIF(FixedPointQuantizerBase):
         self.i_regularizer = ir
         self.f_regularizer = fr
         self._is_weight = is_weight
+        self._null_xgrad_on_zero_width = null_xgrad_on_zero_width
         self.validate_config()
 
     def build(self, input_shape):
