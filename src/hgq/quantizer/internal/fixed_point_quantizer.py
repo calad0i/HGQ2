@@ -81,6 +81,10 @@ class FixedPointQuantizerBase(TrainableQuantizerBase):
         raise NotImplementedError
 
     @property
+    def xkif(self):
+        raise NotImplementedError
+
+    @property
     def k(self):
         raise NotImplementedError
 
@@ -147,12 +151,7 @@ class FixedPointQuantizerBase(TrainableQuantizerBase):
         raise NotImplementedError
 
     def call(self, inputs, training=None):  # type: ignore
-        k, i, f = self.kif
-        k = self.bw_mapper.bw_to_x(k, ops.shape(inputs))
-        i = self.bw_mapper.bw_to_x(i, ops.shape(inputs))
-        f = self.bw_mapper.bw_to_x(f, ops.shape(inputs))
-        ret = self.stateless_quantizer(inputs, k, i, f)
-        return ret
+        return self.stateless_quantizer(inputs, *(self.bw_mapper.bw_to_x(bw, ops.shape(inputs)) for bw in self.xkif))
 
 
 class FixedPointQuantizerKBI(FixedPointQuantizerBase):
@@ -256,12 +255,24 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
         return ops.convert_to_tensor(self._k, self.dtype)
 
     @property
+    def xb(self):
+        return ops.cast(self._b, ops.dtype(self._b))
+
+    @property
     def b(self):
-        return round_conv(ops.cast(self._b, ops.dtype(self._b)))
+        return round_conv(self.xb)
+
+    @property
+    def xi(self):
+        return ops.cast(self._i, ops.dtype(self._i))
 
     @property
     def i(self):
-        return round_conv(ops.cast(self._i, ops.dtype(self._i)))
+        return round_conv(self.xi)
+
+    @property
+    def xf(self):
+        return self.xb - self.i  # type: ignore
 
     @property
     def f(self):
@@ -273,6 +284,13 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
         b = self.b
         i = self.i
         return k, i, b - i  # type: ignore
+
+    @property
+    def xkif(self):
+        k = self.k
+        xb = self.xb
+        xi = self.xi
+        return k, xi, xb - round_conv(xi)  # type: ignore
 
     def get_minimal_i(self, inputs):
         xr = self.bw_mapper.x_to_bw_absmax(inputs)
@@ -298,15 +316,13 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
                     if self._i.constraint is not None:
                         new_i = self._i.constraint(new_i)
                     self._i.assign(new_i)
-                    f = self.bw_mapper.bw_to_x(self.f, ops.shape(inputs))
-                    return self.stateless_quantizer.round(inputs, f)
+                    return self.stateless_quantizer.round(inputs, self.bw_mapper.bw_to_x(self.xf, ops.shape(inputs)))
                 else:
                     new_i = ops.stop_gradient(ops.maximum(self.i, new_i))  # type: ignore
                     if self._i.constraint is not None:
                         new_i = self._i.constraint(new_i)
 
-                    f = self.bw_mapper.bw_to_x(self.b - new_i, ops.shape(inputs))  # type: ignore
-                    rinputs = self.stateless_quantizer.round(inputs, f)
+                    rinputs = self.stateless_quantizer.round(inputs, self.bw_mapper.bw_to_x(self.b - new_i, ops.shape(inputs)))
                     new_k = self.get_any_k(rinputs) & (self.b > 0)  # type: ignore
                     new_k = ops.cast(ops.cast(self.k, 'bool') | new_k, self._k.dtype)  # type: ignore
                     self._k.assign(new_k)
@@ -314,9 +330,9 @@ class FixedPointQuantizerKBI(FixedPointQuantizerBase):
                     return rinputs
 
             if self._is_weight:
-                f = self.bw_mapper.bw_to_x(self.f, ops.shape(inputs))
+                xf = self.bw_mapper.bw_to_x(self.xf, ops.shape(inputs))
                 if self.stateless_quantizer.round_mode == 'RND':
-                    return self.stateless_quantizer.round(inputs, f)
+                    return self.stateless_quantizer.round(inputs, xf)
 
         return super().call(inputs, training is True)
 
@@ -423,7 +439,7 @@ class FixedPointQuantizerKIF(FixedPointQuantizerBase):
             stochastic = self._stochastic and training is True
             if stochastic:
                 inputs = inputs + keras.random.uniform(ops.shape(f), minval=-0.5, maxval=0.5, seed=self.seed_gen) * 2**-f  # type: ignore
-            rinputs = self.stateless_quantizer.round(inputs, f)
+            rinputs = self.stateless_quantizer.round(inputs, self.bw_mapper.bw_to_x(self.xf, ops.shape(inputs)))
 
             if training or training == 'tracing':  # noqa: E712, training maybe a special wrapper object
                 _new_i = self.get_minimal_i(rinputs)
@@ -455,16 +471,28 @@ class FixedPointQuantizerKIF(FixedPointQuantizerBase):
         return ops.relu(self.i + self.f)  # type: ignore
 
     @property
+    def xi(self):
+        return ops.cast(self._i, ops.dtype(self._i))  # type: ignore
+
+    @property
     def i(self):
-        return round_conv(ops.cast(self._i, self._i.dtype))
+        return round_conv(self.xi)
+
+    @property
+    def xf(self):
+        return ops.cast(self._f, ops.dtype(self._f))  # type: ignore
 
     @property
     def f(self):
-        return round_conv(ops.cast(self._f, self._f.dtype))
+        return round_conv(self.xf)
 
     @property
     def kif(self):
         return self.k, self.i, self.f
+
+    @property
+    def xkif(self):
+        return self.k, self.xi, self.xf
 
     def get_minimal_i(self, inputs):
         xr = self.bw_mapper.x_to_bw_absmax(inputs)
