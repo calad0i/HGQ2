@@ -1,64 +1,67 @@
-# Installation Guide
+# Installation
 
-## Requirements
+HGQ2 requires Python 3.10 or newer, Keras 3.16 or newer and `quantizers>=2.1,<3`. The package installs Keras and quantizers. Choose a backend before running your model.
 
-`python>=3.10` is required to run HGQ2. We recommend using `python>=3.11` for better performance and compatibility.
+## Choose a backend
 
-HGQ2 is built on Keras v3, and essentially requires the same dependencies as Keras.
-Keras v3 supports multiple backends, including TensorFlow, JAX, and PyTorch.
-The following are the recommended versions for each backend:
-
-- `tensorflow>=2.16`
-- `jax>=0.4.28`
-- `torch>=2.5.0`
-
-You'll need to have at least one of these backends installed in your environment to train models with HGQ2.
-
-## Installation
+Run **one** of these pairs of commands in a fresh environment. The examples use a POSIX shell.
 
 ```bash
-# For development (editable installation)
-glt clone https://github.com/calad0i/HGQ2
+# PyTorch 2.12 or newer
+python -m pip install "HGQ2[torch]"
+export KERAS_BACKEND=torch
+```
+
+```bash
+# JAX
+python -m pip install HGQ2 jax
+export KERAS_BACKEND=jax
+```
+
+```bash
+# TensorFlow
+python -m pip install HGQ2 tensorflow
+export KERAS_BACKEND=tensorflow
+```
+
+Set `KERAS_BACKEND` before importing Keras or HGQ. On Torch, HGQ enables compilation by default and emits a warning when it installs the trainer hook. See [PyTorch compilation](torch.md) for the opt-out and warning controls.
+
+## Install from a checkout
+
+For development, install the checkout in editable mode. This example includes the Torch and documentation dependencies.
+
+```bash
+git clone https://github.com/calad0i/HGQ2.git
 cd HGQ2
-pip install -e .
-
-# For regular installation
-pip install HGQ2
+python -m pip install -e ".[torch,docs]"
 ```
 
-Consider install also `da4ml` or/and `hls4ml` for model conversion and synthesis:
+If you already have your preferred backend, use `python -m pip install -e .` instead.
+
+## Verify the environment
+
+```python
+from importlib.metadata import version
+
+import keras
+import hgq
+
+print('Backend', keras.backend.backend())
+for package in ('hgq2', 'keras', 'quantizers'):
+    print(package, version(package))
+```
+
+If the backend is unexpected, check the environment variable and start a new Python process. Run `python -m pip check` to identify incompatible dependencies.
+
+## Optional conversion tools
+
+Install the converter you plan to use. The project's test dependencies specify these minimum versions.
 
 ```bash
-pip install da4ml>=0.6
-pip install hls4ml>=1.2.0
+python -m pip install "alkaid>=0.9"
+python -m pip install "hls4ml>=1.4"
 ```
 
-## Troubleshooting
+Converter support depends on the layers, shapes, hardware target and I/O mode. Check [project status](status.md) before choosing a deployment workflow.
 
-### Common Issues
-
-1. **Incompatible Keras Version**: HGQ2 requires Keras v3. If you see errors related to missing attributes or incompatible methods, check your Keras version:
-   ```python
-   import keras
-   print(keras.__version__)  # Should be 3.x
-   ```
-
-2. **hls4ml Conversion Issues**: HGQ2 is supported in hls4ml since v1.2.0. Ensure you have the correct version installed:
-   ```bash
-   pip install hls4ml>=1.2.0
-   ```
-   or directly from the repository for the latest features:
-   ```bash
-   pip install 'git+https://github.com/fastmachinelearning/hls4ml.git'
-   ```
-
-### Getting Help
-
-If you encounter issues not covered here:
-
-1. Check the FAQ section in the documentation
-2. Open an issue on the GitHub repository with details about your environment and the encountered error - or -
-3. Ask for help on the [FastML Slack workspace](https://fastml.slack.com/) in the `#hgq2` channel
-
-## Next Steps
-Check out the [Getting Started Guide](getting_started.md) to learn how to use HGQ2 for quantization-aware training.
+Continue with [Getting started](getting_started.md).

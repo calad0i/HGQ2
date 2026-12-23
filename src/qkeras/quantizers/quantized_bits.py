@@ -52,7 +52,7 @@ class quantized_bits(QuantizerConfig):
         keep_negative : bool, optional
             Whether to keep negative values, by default True
         alpha : numbers | str | None, optional
-            The scaling factor for the quantization. If a number, use the number as the fixed scaling factor. If 'trainable_po2', make number of integer bits trainable. If None, skip scaling, by default 'trainable_po2'
+            A positive number sets a fixed scale. 'trainable_po2' makes the integer width trainable. The default, None, skips scaling.
         use_stochastic_rounding : bool, optional
             Whether to use stochastic rounding, by default False
         scale_axis : Sequence[int] | None, optional

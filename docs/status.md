@@ -1,66 +1,60 @@
-# Project Status
+# Project status
 
-This page provides information about the current development status of HGQ2 features and components.
+## Training backends
 
-## Stable Features
+HGQ2 uses Keras 3.16 or newer with TensorFlow, JAX or PyTorch. Choose a Keras backend for training.
 
-The following features are well-tested and ready for production use (with hls4ml integration):
-
-```{note}
-Only `Vitis` and `Vivado` (deprecated) backends are fully supported for `hls4ml` integration. Intra-layer heterogeneous activation will **not** work with other backends. However, heterogeneous weights quantization **may** work with other backends, but we have not tested it.
-```
-
-### Core Functionality
-- ✅ **Quantization-aware training** with fixed-point quantization
-- ✅ **Multi-backend support** (TensorFlow, JAX, PyTorch)
-- ✅ **XLA compilation** for accelerated training, Jax and TensorFlow only (PyTorch dynamo is under investigation)
-- ✅ **hls4ml integration** for FPGA deployment
-
-### Quantization Types
-- ✅ **kif** (Keep-Integer-Fraction) fixed-point quantization
-- ✅ **kbi** (Keep-Bit-Integer) fixed-point quantization
-
-### Layers
-- ✅ **Core layers**: QDense
-- ✅ **Non-linear Activation layers**: QUnaryFunctionLUT
-- ✅ **Convolutional layers**: QConv1D, QConv2D, QConv3D (non-dilated only)
-- ✅ **Normalization**: QBatchNormalization
-- ✅ **Basic operation layers**: QAdd, QMultiply, QSubtract, QMaximum, QMinimum
-
-### Utilities
-- ✅ **trace_minmax**: Calibration for bit-exact inference
-- ✅ **EBOP tracking**: Resource estimation during training
-- ✅ **BetaScheduler**: Dynamic adjustment of regularization strength
-
-## Alpha/Beta Features
-
-These features are functional but may undergo changes or improvements:
-
-### Beta Features
-- 🟡 **QEinsumDense, Qinsum**: Only `io_parallel` supported in hls4ml. Mostly stable but implementation at `hls4ml` is not fully optimal. `parallelization_factor` is not implemented.
-- 🟡 **QEinsumDenseBatchnorm, QBatchNormDense**: Fused batchnorm layers. We observe some instability for them during training. Once trained, conversion to firmware is regarded as stable.
-- 🟡 **QSoftmax**: Bit-exact quantized softmax implementation for `hls4ml` convertion. May be unstable during training. Once trained, conversion to firmware is regarded as stable.
-- 🟡 **QDot**: The `hls4ml` implementation supports only `i,i->` pattern dot product, and only works in `io_parallel`. Use `QEinsum` instead if more general dot product is needed.
-
-### Alpha Features
-- 🟠 **Minifloat quantization**: Training support is available, but hardware synthesis is not yet supported. Not widely tested.
-- 🟠 **QMultiHeadAttention**: Only `io_parallel` supported in `hls4ml`. Implementation is likely not optimal, but can generate synthesizable firmware.
-- 🟠 **QSum, QMeanPow2**: No `hls4ml` support at the moment.
-- 🟠 **QConv3D**: No `hls4ml` support.
+| Backend    | Compilation                                                                                                             |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------- |
+| JAX        | XLA, default-on as in Keras                                                                                             |
+| TensorFlow | XLA, default-on as in Keras                                                                                             |
+| PyTorch    | TorchDynamo and TorchInductor, default-on for `torch>=2.12`. See [PyTorch compilation](torch.md) for modes and opt-out. |
 
 ```{warning}
-`QConv*D` layer has greater numerical instability on the `torch` backend compared to `jax` and `tf`. Expect to slight difference between the keras model and the `hls4ml` model. Though, the difference should not affect the performance of the model significantly.
+Torch compilation uses hooks and patches to workaround many issues upstream. Tested on `torch==2.15.0`, may break on other versions. Use JAX if possible.
 ```
 
-## Version Compatibility
+## Quantization
 
-- HGQ2 requires Keras v3
-- For hls4ml integration, the fork at https://github.com/calad0i/hls4ml/tree/da4ml-v2 is required
+HGQ2 supports quantization-aware training with trainable bit widths. Quantization parameters can be shared across a tensor or vary along selected axes, for example by output channel.
 
-## Reporting Issues
+| Format              | Parameters                                         |
+| ------------------- | -------------------------------------------------- |
+| Fixed point (`kbi`) | Sign, total bit width and integer width            |
+| Fixed point (`kif`) | Sign, integer width and fractional width           |
+| Minifloat (`float`) | Mantissa width, exponent width and exponent offset |
 
-If you encounter any issues or bugs, please report them on the GitHub repository issue tracker with:
+Use `Quantizer` as a standalone layer. `QuantizerConfigScope` and `LayerConfigScope` set defaults for quantizers and layers created within each scope.
 
-1. A minimal reproducible example
-2. Your environment details (OS, backend, Python version, etc.)
-3. Expected vs. actual behavior
+## Layers
+
+| Operation                      | Layers in `hgq.layers`                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- |
+| Dense and convolution          | `QDense`, `QEinsumDense`, `QConv1D`, `QConv2D`, `QConv3D`                                         |
+| Batch normalization            | `QBatchNormalization`, `QBatchNormDense`, `QEinsumDenseBatchnorm`                                 |
+| Elementwise arithmetic         | `QAdd`, `QSubtract`, `QMultiply`, `QMaximum`, `QMinimum`                                          |
+| Tensor products and reductions | `QDot`, `QEinsum`, `QSum`, `QMeanPow2`, `QAveragePow2`                                            |
+| Pooling                        | Max and average pooling in 1D, 2D and 3D, with local and global variants                          |
+| Activations                    | `QUnaryFunctionLUT`, `QAffinedUnaryFunctionLUT`, `QSoftmax`                                       |
+| Attention                      | `QMultiHeadAttention`, `QLinformerAttention`                                                      |
+| Table-based layers             | `QDenseT`, `QEinsumDenseT`, `QConvT1D`, `QConvT2D`,`QMultiHeadAttentionT`, `QLinformerAttentionT` |
+| Recurrent                      | `QSimpleRNN`, `QGRU`                                                                              |
+| Spiking                        | `QSimpleSNN`, `QSimpleSNNCell`, `QLIF`, `QLIFCell`                                                |
+
+## Training and calibration
+
+- `FreeEBOPs` logs the estimated effective bit operations (EBOPs) per epoch.
+- `BetaScheduler` schedules the EBOP penalty weight. `BetaPID` adjusts it in response to a target EBOP count.
+- `ParetoFront` saves checkpoints on the Pareto front of selected metrics, such as validation accuracy and EBOPs.
+- `trace_minmax` calibrates activation ranges on representative inputs before inference or conversion.
+
+
+## Hardware conversion
+
+[Alkaid](https://calad0i.github.io/alkaid/) is the default hardware backend for HGQ2. Its Keras tracer uses the layer handlers shipped with HGQ2. The [getting-started example](getting_started.md#hardware-conversion) shows how to compare predictions and generate Verilog. `hls4ml` may also be used for certain layers and hardware targets.
+
+- Use fixed input dimensions for the hardware design, leaving the batch size unspecified.
+- Calibrate activation ranges before tracing if using WRAP activations.
+- With Alkaid or hls4ml, generate the hardware design from the traced model and verify the predictions
+
+For help, include a minimal model, package versions, backend, device, compilation mode and any converter settings in a [GitHub issue](https://github.com/calad0i/HGQ2/issues).
