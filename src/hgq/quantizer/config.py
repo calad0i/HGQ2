@@ -203,6 +203,7 @@ float_bias_default = float_datalane_default.copy()
 kbi_bias_default['homogeneous_axis'] = ()
 kif_bias_default['homogeneous_axis'] = ()
 float_bias_default['homogeneous_axis'] = ()
+float_bias_default['heterogeneous_axis'] = None
 
 default_configs: dict[tuple[str, str], KIFConfig | KBIConfig | FloatConfig] = {
     ('kbi', 'weight'): kbi_weight_default,
