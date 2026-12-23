@@ -7,13 +7,12 @@ from hgq.layers.attn import (
     QLinformerAttentionT,
     QMultiHeadAttention,
     QMultiHeadAttentionT,
-    QSALTAttention,
 )
 from hgq.layers.table import QEinsumDenseT
 
 from ._base import mirror_quantizer, to_np_arr
 from .activation import _QSoftmax
-from .core import _QConv, _QDense
+from .core import _QDense
 from .table import _QEinsumDenseTable
 
 
@@ -264,50 +263,3 @@ class _QLinformerAttention(_QMHA):
 
 class _QLinformerAttentionT(_QLinformerAttention, _QMHAT):
     handles = (QLinformerAttentionT,)
-
-
-class ReplaySALTAttention(_QMHA):
-    handles = (QSALTAttention,)
-
-    def _masked_softmax(self, op, attention_scores, attention_mask=None):
-        self.op: QSALTAttention
-        if self.op.conv_size > 0:
-            attention_scores = _QConv(self.op.conv)(attention_scores)['final'][0]
-        return super()._masked_softmax(op, attention_scores, attention_mask)
-
-    def call(
-        self,
-        query,
-        value=None,
-        key=None,
-        query_mask=None,
-        value_mask=None,
-        key_mask=None,
-        attention_mask=None,
-        return_attention_scores=False,
-        use_causal_mask=False,
-    ):
-        assert use_causal_mask is False, 'Causal mask is not supported in QLinformerAttention.'
-        value = value if value is not None else query
-        key = key if key is not None else value
-        op = self.op
-
-        if self.op.cluster_k_proj:
-            key = np.pad(key, [[0, 0], [0, self.op.n_k_pad], [0, 0]], mode='constant', constant_values=0)  # type: ignore
-            key = np.reshape(key, self.op._k_reshape_to)  # type: ignore
-
-        if self.op.n_v_pad > 0:
-            value = np.pad(value, [[0, 0], [0, self.op.n_v_pad], [0, 0]], mode='constant', constant_values=0)  # type: ignore
-            value = np.reshape(value, self.op._v_reshape_to)  # type: ignore
-        key = _QDense(op._lin_k_proj)(key)['final'][0]
-        value = _QDense(op._lin_v_proj)(value)['final'][0]
-        return super().call(
-            query,
-            value,
-            key,
-            query_mask=query_mask,
-            value_mask=value_mask,
-            key_mask=key_mask,
-            attention_mask=attention_mask,
-            return_attention_scores=return_attention_scores,
-        )
